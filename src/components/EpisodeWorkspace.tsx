@@ -18,6 +18,7 @@ import { PodcastEpisode } from '../types/podcast';
 import {
   compressImageFileToDataUri,
   formatTime,
+  parseTranscriptFile,
   readFileAsDataUri,
 } from '../utils/mediaHelpers';
 
@@ -47,8 +48,10 @@ export function EpisodeWorkspace({
   onGoToPreview,
 }: EpisodeWorkspaceProps) {
   const [uploadFeedback, setUploadFeedback] = useState<string | null>(null);
+  const [transcriptFeedback, setTranscriptFeedback] = useState<string | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const mp3InputRef = useRef<HTMLInputElement | null>(null);
+  const transcriptInputRef = useRef<HTMLInputElement | null>(null);
   const transcriptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const activeEpisode =
@@ -120,6 +123,31 @@ export function EpisodeWorkspace({
       const cursorPos = before.length + prefix.length + stamp.length;
       textarea.setSelectionRange(cursorPos, cursorPos);
     });
+  };
+
+  const handleTranscriptUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeEpisode) return;
+    try {
+      const text = await file.text();
+      const result = parseTranscriptFile(text, file.name);
+      if (!result.formatted.trim()) {
+        setTranscriptFeedback('Il file selezionato è vuoto o non contiene testo leggibile.');
+      } else {
+        onUpdateEpisode(activeEpisode.id, { transcript: result.formatted });
+        setTranscriptFeedback(
+          result.formatLabel === 'TXT'
+            ? `File TXT importato (${result.cueCount} righe).`
+            : `File ${result.formatLabel} importato: ${result.cueCount} battute convertite con orari cliccabili.`
+        );
+      }
+      setTimeout(() => setTranscriptFeedback(null), 5000);
+    } catch {
+      setTranscriptFeedback('Impossibile leggere il file di trascrizione scelto.');
+    }
+    e.target.value = '';
   };
 
   return (
@@ -511,20 +539,42 @@ export function EpisodeWorkspace({
                     4. Trascrizione completa
                   </h2>
                   <p className="text-[15px] font-semibold text-[#26234D]">
-                    Usa il formato <code className="px-1.5 py-0.5 rounded bg-[#E0DEF0] border border-[#102436] font-mono text-[#14122B]">[01:25]</code> per rendere gli orari cliccabili.
+                    Usa <code className="px-1.5 py-0.5 rounded bg-[#E0DEF0] border border-[#102436] font-mono text-[#14122B]">[01:25]</code> per orari cliccabili oppure importa file VTT, SRT o TXT.
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={insertCurrentTimestamp}
-                className="px-3.5 py-2 rounded-lg bg-[#E8C568] border-2 border-[#102436] hover:bg-[#D9B452] text-sm font-mono-tabular font-bold text-[#141108] flex items-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <Clock className="w-4 h-4 text-[#9E3B2B]" />
-                Inserisci [{formatTime(currentPlaybackSeconds)}]
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => transcriptInputRef.current?.click()}
+                  className="px-3.5 py-2 rounded-lg bg-[#E4EEF6] border-2 border-[#102436] hover:bg-[#D4EAE1] text-sm font-bold text-[#0C1E2E] flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 text-[#1F5E4B]" />
+                  Importa VTT / SRT / TXT
+                </button>
+                <input
+                  ref={transcriptInputRef}
+                  type="file"
+                  accept=".vtt,.srt,.txt,text/vtt,application/x-subrip,text/plain"
+                  onChange={handleTranscriptUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={insertCurrentTimestamp}
+                  className="px-3.5 py-2 rounded-lg bg-[#E8C568] border-2 border-[#102436] hover:bg-[#D9B452] text-sm font-mono-tabular font-bold text-[#141108] flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <Clock className="w-4 h-4 text-[#9E3B2B]" />
+                  Inserisci [{formatTime(currentPlaybackSeconds)}]
+                </button>
+              </div>
             </div>
-            <div className="p-6 sm:p-7">
+            <div className="p-6 sm:p-7 space-y-3">
+              {transcriptFeedback && (
+                <div className="px-4 py-2.5 rounded-lg bg-[#D4EAE1] border-2 border-[#1F5E4B] text-[#0B241B] text-sm font-bold">
+                  {transcriptFeedback}
+                </div>
+              )}
               <textarea
                 ref={transcriptTextareaRef}
                 rows={10}
